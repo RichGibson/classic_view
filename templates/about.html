@@ -1,0 +1,51 @@
+<h2 class="about-h">Classic View</h2>
+<p>A 1990-era desktop view of the files in the folder this page is served from.</p>
+
+<h3 class="about-h">Using it</h3>
+<ul>
+  <li>Double-click a folder to open it in its own window. On a phone, one tap opens.</li>
+  <li>Click to select an icon; Cmd-click or Shift-click selects more than one.</li>
+  <li>Drag a window by its striped title bar. Click a window to bring it to the front.</li>
+  <li>The close box (top left) closes a window. The zoom box (top right) fills the screen and back. Drag the size box (bottom right corner) to resize.</li>
+  <li>The desktop remembers which windows are open, where they are, and how each folder is viewed. This is kept in each browser separately. Special &rarr; Reset Desktop starts fresh.</li>
+  <li>Anything added to the folder shows up on its own. Special &rarr; Refresh re-reads open folders.</li>
+</ul>
+
+<h3 class="about-h">What opens where</h3>
+<ul>
+  <li>Web pages (.html) open normally in a new tab.</li>
+  <li>Pictures (png, jpg, gif, bmp, svg, webp) open in a Paint window. Click the picture to switch between fit and actual size.</li>
+  <li>LightBurn projects (.lbrn2) open in Paint with their preview picture and a table of layers: speed, power, passes, and whether the layer is output. Speed is shown as stored in the file.</li>
+  <li>Notes (.md, .txt, .json, .ini) open in a Write window. Markdown is formatted, with its tables and pictures.</li>
+  <li>PDFs open in a window using the browser's own PDF viewer.</li>
+  <li>Everything else (zip, stl, dxf, and so on) is handed to the browser, which usually downloads it.</li>
+  <li>File &rarr; Show Original File opens the raw file. File &rarr; Show Plain Listing opens a folder's plain listing.</li>
+</ul>
+
+<h3 class="about-h">Menus</h3>
+<ul>
+  <li>File: Open, Close Window, Get Info (kind, size, where, date), Show Original File, Show Plain Listing, Read Me.</li>
+  <li>Edit: Select All.</li>
+  <li>View: by Icon, by Name, by Date.</li>
+  <li>Special: Clean Up Windows, Refresh, Empty Trash (does nothing; nothing can be deleted from here), Reset Desktop.</li>
+  <li>Pinned shortcuts with a data-port open that port on this machine in a new tab (the sample Jellyfin link uses 8096).</li>
+  <li>Click the clock for a calendar; click it again to close. The arrows change months, and the Today line jumps back.</li>
+</ul>
+
+<h3 class="about-h">How it works</h3>
+<ul>
+  <li>The desktop is classic_view/index.html: HTML, CSS for the look, and JavaScript for the behavior. The text of the Read Me and About windows and the pinned shortcuts are in classic_view/templates/. There is no build step. serve.py shows the folder that classic_view sits in; the desktop's own files are served under /_app/.</li>
+  <li>Folder windows ask the server for the folder's contents at /_ls/&lt;folder&gt;/, which returns the listing as JSON. serve.py provides this; with nginx, map /_ls/ to the folder with autoindex on and autoindex_format json, and /_app/ to the classic_view folder.</li>
+  <li>LightBurn thumbnails come from the preview picture saved inside each project. Only the first 256 KB of a file is read, and only for icons scrolled into view.</li>
+  <li>Pages are sent with Cache-Control: no-cache, so edits show up on a normal reload.</li>
+  <li>Hidden from the top window: the classic_view folder itself, and anything starting with a dot.</li>
+  <li>To pin a shortcut in the top window, edit classic_view/templates/pinned.html. A data-port link opens a port on this machine instead of a file.</li>
+  <li>Text sizes are the five settings at the top of the &lt;style&gt; section of index.html.</li>
+</ul>
+
+<h3 class="about-h">Credits</h3>
+<ul>
+  <li>Font: Chicago Kare by Duane King, MIT license (classic_view/fonts/LICENSE).</li>
+  <li>Styles: system.css by sakofchit, MIT license (classic_view/system/LICENSE).</li>
+  <li>Markdown: marked, MIT license (notice inside classic_view/system/marked.umd.js).</li>
+</ul>

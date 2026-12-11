@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classic View</title>
+<link rel="stylesheet" href="_app/system/system.css">
+<style>
+  @font-face {
+    font-family: "Chicago Kare";
+    src: url("_app/fonts/ChicagoKare-Regular.woff2") format("woff2");
+    font-display: swap;
+  }
+
+  /* ---- sizes: change these to make text bigger or smaller ---- */
+  :root {
+    --text: 15px;      /* Read Me, list, and document text */
+    --label: 17px;     /* icon labels */
+    --details: 21px;   /* "5 items ... Hard Disk" bar */
+    --title: 18px;     /* window titles */
+    --menu: 18px;      /* menu bar and menus */
+  }
+
+  html, body { margin: 0; height: 100%; }
+  body, .window, .title-bar .title, .inactive-title-bar .title, ul[role], .details-bar, .btn {
+    font-family: "Chicago Kare", "Chicago", Geneva, sans-serif;
+  }
+  body {
+    font-size: var(--text);
+    overflow: hidden;
+    /* 50% gray dither desktop */
+    background: repeating-conic-gradient(#000 0 25%, #fff 0 50%) 0 0 / 2px 2px;
+  }
+
+  /* menu bar */
+  ul[role=menu-bar] {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100000;
+    border-bottom: 1px solid #000; font-size: var(--menu); padding: 0 8px;
+  }
+  ul[role=menu-bar] > [role=menu-item] { padding: 2px 10px; }
+  ul[role=menu] { font-size: var(--menu); }
+  ul[role=menu] > [role=menu-item] > button { padding: 3px 20px; }
+  ul[role=menu-bar] > .clock { margin-left: auto; cursor: pointer; }
+  ul[role=menu-bar] > .clock:hover { background: #fff; color: #000; }
+
+  #desk { position: absolute; top: 30px; left: 0; right: 0; bottom: 0; }
+
+  /* windows */
+  .window {
+    position: absolute; margin: 0; display: flex; min-width: 260px;
+    box-shadow: 2px 2px 0 #000;
+  }
+  .title-bar, .inactive-title-bar { cursor: grab; touch-action: none; }
+  .title-bar .title, .inactive-title-bar .title { font-size: var(--title); font-weight: normal; }
+  .inactive-title-bar button { visibility: hidden; }
+  /* size box, bottom-right corner: drag to resize */
+  .grow {
+    position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; z-index: 5;
+    background: #fff; border-left: 1px solid #000; border-top: 1px solid #000;
+    cursor: nwse-resize; touch-action: none;
+  }
+  .grow svg { width: 100%; height: 100%; display: block; }
+  .window:has(.inactive-title-bar) .grow svg { visibility: hidden; }
+  .details-bar { font-size: var(--details); font-weight: normal; padding: 2px 10px; }
+  .window-pane { flex: 1; font-size: var(--text); letter-spacing: 0; padding: 10px 14px; overflow: auto; }
+  .window-pane p { margin: 0 0 8px; line-height: 1.4; }
+  .window-pane ul { margin: 0 0 10px; padding-left: 20px; line-height: 1.4; }
+  .window-pane li { margin-bottom: 4px; }
+  .about-h { font-family: "Chicago Kare", Chicago, sans-serif; font-weight: normal; margin: 14px 0 6px; font-size: var(--label); }
+  h2.about-h { margin-top: 0; font-size: var(--title); }
+
+  /* icon view */
+  .icons {
+    display: grid; grid-template-columns: repeat(auto-fill, 120px);
+    gap: 14px 8px; padding: 8px 0;
+  }
+  .icon {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    color: #000; text-decoration: none; text-align: center; cursor: default;
+    user-select: none; -webkit-user-select: none;
+  }
+  .icon svg { width: 32px; height: 32px; shape-rendering: crispEdges; }
+  .icon .thumb { width: 48px; height: 40px; object-fit: contain; border: 1px solid #000; background: #fff; }
+  .icon .label { padding: 0 3px; font-size: var(--label); line-height: 1.2; word-break: break-word; }
+  .icon.selected .label { background: #000; color: #fff; }
+  .icon.selected svg, .icon.selected .thumb { filter: invert(1); }
+  .icon:focus { outline: none; }
+
+  /* desktop icons */
+  .deskicon { position: absolute; right: 24px; z-index: 1; }
+  .deskicon .label { background: #fff; }
+  .disk { top: 14px; }
+  .trash { bottom: 14px; }
+  @media (max-width: 700px) { .deskicon { display: none; } }
+
+  /* list view */
+  table.list { border-collapse: collapse; width: 100%; font-size: var(--text); }
+  table.list th { text-align: left; font-weight: normal; border-bottom: 1px solid #000; padding: 2px 8px; }
+  table.list td { padding: 2px 8px; white-space: nowrap; text-align: left; }
+  table.list tr.icon { display: table-row; }
+  table.list tr.icon svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; }
+  table.list tr.icon.selected td { background: #000; color: #fff; }
+  table.list tr.icon.selected svg { filter: invert(1); }
+
+  /* ---- Paint window (images) ---- */
+  .paint { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .paint .row { flex: 1; display: flex; min-height: 0; }
+  .paint .tools { width: 72px; flex: none; border-right: 1px solid #000; padding: 6px; }
+  .paint .toolgrid { display: grid; grid-template-columns: 1fr 1fr; border-left: 1px solid #000; border-top: 1px solid #000; }
+  .paint .tool {
+    height: 28px; border-right: 1px solid #000; border-bottom: 1px solid #000;
+    display: flex; align-items: center; justify-content: center; font-size: 16px; cursor: default;
+  }
+  .paint .tool.on { background: #000; color: #fff; }
+  .paint .widths { margin-top: 10px; border: 1px solid #000; padding: 4px 6px; }
+  .paint .widths div { background: #000; margin: 5px 0; }
+  .paint .canvas { flex: 1; overflow: auto; background: #fff; }
+  .paint .canvas img { display: block; max-width: 100%; cursor: zoom-in; }
+  .paint .canvas img.actual { max-width: none; cursor: zoom-out; }
+  .paint .patterns { flex: none; display: flex; gap: 8px; align-items: center; padding: 5px 8px; border-top: 1px solid #000; }
+  .paint .current { width: 40px; height: 32px; border: 1px solid #000; flex: none; }
+  .paint .swatches { display: grid; grid-template-columns: repeat(14, 22px); grid-auto-rows: 15px; border-left: 1px solid #000; border-top: 1px solid #000; }
+  .paint .swatches div { border-right: 1px solid #000; border-bottom: 1px solid #000; }
+
+  .paint .layers { border-top: 1px solid #000; padding: 8px 10px; }
+  .paint .layers table { border-collapse: collapse; font-size: var(--text); }
+  .paint .layers th, .paint .layers td { border: 1px solid #000; padding: 2px 8px; text-align: left; font-weight: normal; }
+  .paint .layers .off { color: #888; }
+
+  /* ---- PDF window ---- */
+  .pdfwrap { flex: 1; position: relative; min-height: 0; display: flex; }
+  .pdfwrap iframe { flex: 1; border: 0; width: 100%; background: #fff; }
+  /* in a back window, a cover catches the first click so the window comes forward */
+  .pdfwrap .cover { position: absolute; inset: 0; display: none; }
+  .window:has(.inactive-title-bar) .pdfwrap .cover { display: block; }
+
+  /* ---- Calendar window ---- */
+  .cal { flex: 1; padding: 8px 12px 12px; font-size: var(--text); }
+  .cal .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: var(--label); }
+  .cal .head button { font-family: inherit; font-size: var(--label); background: #fff; border: 1px solid #000; width: 28px; height: 24px; cursor: pointer; }
+  .cal .head button:active { background: #000; color: #fff; }
+  .cal table { border-collapse: collapse; width: 100%; }
+  .cal th, .cal td { text-align: center; padding: 4px 0; font-weight: normal; }
+  .cal th { border-bottom: 1px solid #000; }
+  .cal td.other { color: #999; }
+  .cal td.today { background: #000; color: #fff; }
+  .cal .today-line { margin-top: 8px; text-align: center; cursor: pointer; }
+
+  /* ---- Get Info window ---- */
+  .info-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .info-head svg, .info-head img { width: 40px; height: 40px; object-fit: contain; }
+  .info-head .name { font-size: var(--label); word-break: break-word; }
+  table.info { border-collapse: collapse; font-size: var(--text); }
+  table.info td { padding: 3px 6px; vertical-align: top; text-align: left; }
+  table.info td:first-child { text-align: right; white-space: nowrap; }
+  table.info td:last-child { word-break: break-all; }
+
+  /* ---- Write window (markdown and text) ---- */
+  .write { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .ruler { flex: none; border-bottom: 1px solid #000; padding: 4px 10px 6px; background: #fff; }
+  .ruler .scale {
+    height: 18px; position: relative; border-bottom: 1px solid #000;
+    background:
+      repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 96px) 0 100% / 100% 12px no-repeat,
+      repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 48px) 0 100% / 100% 8px no-repeat,
+      repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 12px) 0 100% / 100% 4px no-repeat;
+  }
+  .ruler .scale span { position: absolute; top: -2px; font-size: 11px; }
+  .ruler .marks { height: 10px; position: relative; }
+  .ruler .marks i { position: absolute; top: 0; width: 0; height: 0;
+                    border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid #000; }
+  .ruler .buttons { display: flex; gap: 14px; margin-top: 2px; }
+  .ruler .group { display: flex; border: 1px solid #000; }
+  .ruler .group b { width: 24px; height: 18px; border-right: 1px solid #000; display: flex; align-items: center; justify-content: center; }
+  .ruler .group b:last-child { border-right: none; }
+  .ruler .group b.on { background: #000; }
+  .ruler .group b svg { width: 14px; height: 10px; }
+  .ruler .group b.on svg { filter: invert(1); }
+  .write .page { flex: 1; overflow: auto; background: repeating-conic-gradient(#bbb 0 25%, #fff 0 50%) 0 0 / 2px 2px; padding: 16px; }
+  .sheet {
+    max-width: 720px; margin: 0 auto; background: #fff; border: 1px solid #000; box-shadow: 2px 2px 0 #000;
+    padding: 24px 32px; font-family: Geneva, "Helvetica Neue", Arial, sans-serif;
+    font-size: var(--text); line-height: 1.5; overflow-wrap: anywhere;
+  }
+  .sheet h1, .sheet h2, .sheet h3, .sheet h4 { font-family: "Chicago Kare", Chicago, sans-serif; font-weight: normal; margin: 1em 0 .4em; line-height: 1.25; }
+  .sheet h1 { font-size: 1.7em; } .sheet h2 { font-size: 1.4em; } .sheet h3 { font-size: 1.2em; }
+  .sheet img { max-width: 100%; height: auto; }
+  .sheet a { color: #000; }
+  .sheet table { border-collapse: collapse; margin: .6em 0; }
+  .sheet th, .sheet td { border: 1px solid #000; padding: 3px 8px; vertical-align: top; text-align: left; }
+  .sheet code, .sheet pre { font-family: Monaco, Menlo, monospace; font-size: .9em; }
+  .sheet pre { white-space: pre-wrap; border: 1px solid #000; padding: 8px; }
+  .sheet pre.plain { border: none; padding: 0; margin: 0; font-size: 1em; }
+  .sheet blockquote { border-left: 3px solid #000; margin: .6em 0; padding-left: 12px; }
+  .sheet hr { border: none; border-top: 1px solid #000; }
+  .sheet .note { font-family: "Chicago Kare", sans-serif; border: 1px solid #000; padding: 4px 8px; margin-bottom: 12px; }
+
+  /* phones: stack the windows instead of floating them */
+  @media (max-width: 700px) {
+    body { overflow: auto; }
+    #desk { position: static; padding: 40px 8px 20px; }
+    .window { position: relative; left: auto !important; top: auto !important;
+              width: auto !important; height: auto !important; margin-bottom: 14px; }
+    .window-pane, .paint .canvas, .write .page { max-height: 70vh; }
+    .paint .tools, .ruler .buttons, .grow { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<ul role="menu-bar">
+  <li role="menu-item" tabindex="0" aria-haspopup="true">&#10070;
+    <ul role="menu">
+      <li role="menu-item"><button data-cmd="about">About This Desktop&hellip;</button></li>
+    </ul>
+  </li>
+  <li role="menu-item" tabindex="0" aria-haspopup="true">File
+    <ul role="menu">
+      <li role="menu-item"><button data-cmd="open">Open</button></li>
+      <li role="menu-item"><button data-cmd="close">Close Window</button></li>
+      <li role="menu-item"><button data-cmd="info">Get Info</button></li>
+      <li role="menu-item" class="divider"><button data-cmd="raw">Show Original File</button></li>
+      <li role="menu-item"><button data-cmd="plain">Show Plain Listing</button></li>
+      <li role="menu-item"><button data-cmd="readme">Read Me</button></li>
+    </ul>
+  </li>
+  <li role="menu-item" tabindex="0" aria-haspopup="true">Edit
+    <ul role="menu">
+      <li role="menu-item"><button data-cmd="selectall">Select All</button></li>
+    </ul>
+  </li>
+  <li role="menu-item" tabindex="0" aria-haspopup="true">View
+    <ul role="menu">
+      <li role="menu-item"><button data-cmd="icons">by Icon</button></li>
+      <li role="menu-item"><button data-cmd="list">by Name</button></li>
+      <li role="menu-item"><button data-cmd="date">by Date</button></li>
+    </ul>
+  </li>
+  <li role="menu-item" tabindex="0" aria-haspopup="true">Special
+    <ul role="menu">
+      <li role="menu-item"><button data-cmd="cleanup">Clean Up Windows</button></li>
+      <li role="menu-item"><button data-cmd="refresh">Refresh</button></li>
+      <li role="menu-item" class="divider"><button data-cmd="trash">Empty Trash</button></li>
+      <li role="menu-item"><button data-cmd="reset">Reset Desktop</button></li>
+    </ul>
+  </li>
+  <li role="menu-item" class="clock" id="clock" aria-haspopup="false"></li>
+</ul>
+
+<div id="desk"></div>
+
+<script>
+const DISK = '<svg viewBox="0 0 32 32"><path d="M2 10h28v14H2z" fill="#fff" stroke="#000"/><path d="M5 20h4" stroke="#000"/><path d="M4 24v2h3v-2M25 24v2h3v-2" fill="#000" stroke="#000"/></svg>';
+const TRASH = '<svg viewBox="0 0 32 32"><path d="M7 9h18l-2 20H9z" fill="#fff" stroke="#000"/><path d="M5 7h22v2H5zM13 5h6v2h-6z" fill="#fff" stroke="#000"/><path d="M12 12l1 14M16 12v14M20 12l-1 14" stroke="#000"/></svg>';
+const FOLDER = '<svg viewBox="0 0 32 32"><path d="M2 8h11l2 3h15v17H2z" fill="#fff" stroke="#000"/><path d="M2 13h28" stroke="#000"/></svg>';
+const APP = '<svg viewBox="0 0 32 32"><path d="M3 6h26v18H3z" fill="#fff" stroke="#000"/><path d="M6 9h20v12H6z" fill="#000"/><path d="M14 12v6l5-3z" fill="#fff"/><path d="M10 28h12M16 24v4" stroke="#000"/></svg>';
+const PAGE = '<svg viewBox="0 0 32 32"><path d="M7 2h13l6 6v22H7z" fill="#fff" stroke="#000"/><path d="M20 2v6h6M11 13h11M11 17h11M11 21h11M11 25h7" stroke="#000"/></svg>';
+const HIDE_AT_TOP = new Set(['classic_view']);
+const IMAGE = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg']);
+const MARKDOWN = new Set(['md', 'markdown']);
+const TEXT = new Set(['txt', 'json', 'ini']);
+const LBRN = new Set(['lbrn2', 'lbrn']);
+const desk = document.getElementById('desk');
+const touch = matchMedia('(pointer: coarse)').matches;
+let z = 10, cascade = 0;
+const wins = new Map();   // key -> {el, kind, arg, view, items, ...}
+
+const ext = name => (name.match(/\.([^./]+)$/) || [])[1]?.toLowerCase() || '';
+const hrefOf = path => path.split('/').map(encodeURIComponent).join('/');
+const baseName = path => path.replace(/\/$/, '').split('/').pop();
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+// ---------- remembering windows between visits ----------
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem('classic-view-desk') || '{}'); } catch (e) {}
+let restoring = false;
+function save() {
+  if (restoring) return;
+  const out = {};
+  for (const [k, r] of wins) {
+    const s = r.el.style;
+    out[k] = {kind: r.kind, arg: r.arg, view: r.view, z: +s.zIndex,
+              box: {x: parseInt(s.left), y: parseInt(s.top), w: parseInt(s.width), h: parseInt(s.height)}};
+  }
+  localStorage.setItem('classic-view-desk', JSON.stringify(out));
+}
+
+// ---------- windows ----------
+function front(w) {
+  for (const o of desk.querySelectorAll('.window')) {
+    const bar = o.querySelector('.title-bar, .inactive-title-bar');
+    bar.className = o === w ? 'title-bar' : 'inactive-title-bar';
+  }
+  w.style.zIndex = ++z;
+  save();
+}
+function frontWin() {
+  let best = null;
+  for (const o of desk.querySelectorAll('.window'))
+    if (!best || +o.style.zIndex > +best.style.zIndex) best = o;
+  return best;
+}
+function nextBox(w, h) {
+  cascade = (cascade + 1) % 8;
+  return {x: 60 + cascade * 26, y: 30 + cascade * 26, w: Math.min(w, innerWidth - 40), h: Math.min(h, innerHeight - 80)};
+}
+
+function makeWindow(key, title, box, kind, arg, details = true) {
+  if (wins.has(key)) { front(wins.get(key).el); return null; }
+  const b = saved[key]?.box && !isNaN(saved[key].box.x) ? saved[key].box : box;
+  const win = el('div', 'window');
+  Object.assign(win.style, {left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px'});
+  const bar = el('div', 'title-bar');
+  const close = el('button', 'close'); close.setAttribute('aria-label', 'Close');
+  const zoom = el('button', 'resize'); zoom.setAttribute('aria-label', 'Zoom');
+  bar.append(close, el('h1', 'title', title), zoom);
+  win.append(bar);
+  let detailsBar = null, pane = null;
+  if (details) {
+    detailsBar = el('div', 'details-bar');
+    pane = el('div', 'window-pane');
+    win.append(detailsBar, pane);
+  }
+  desk.append(win);
+
+  close.onclick = e => { e.stopPropagation(); closeWin(key); };
+  zoom.onclick = e => {
+    e.stopPropagation();
+    if (win.dataset.zoomed) {
+      Object.assign(win.style, JSON.parse(win.dataset.zoomed)); delete win.dataset.zoomed;
+    } else {
+      win.dataset.zoomed = JSON.stringify({left: win.style.left, top: win.style.top, width: win.style.width, height: win.style.height});
+      Object.assign(win.style, {left: '8px', top: '8px', width: (innerWidth - 24) + 'px', height: (innerHeight - 56) + 'px'});
+    }
+    save();
+  };
+  win.addEventListener('pointerdown', () => { if (+win.style.zIndex !== z) front(win); });
+  if (pane) pane.addEventListener('click', e => { if (e.target === pane || e.target.classList.contains('icons')) select(win, null); });
+
+  // drag by title bar
+  bar.addEventListener('pointerdown', e => {
+    if (e.target.tagName === 'BUTTON' || innerWidth <= 700) return;
+    const sx = e.clientX - win.offsetLeft, sy = e.clientY - win.offsetTop;
+    bar.setPointerCapture(e.pointerId);
+    const move = ev => {
+      win.style.left = Math.max(-win.offsetWidth + 60, Math.min(innerWidth - 60, ev.clientX - sx)) + 'px';
+      win.style.top = Math.max(0, Math.min(innerHeight - 60, ev.clientY - sy)) + 'px';
+    };
+    const up = () => { bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); save(); };
+    bar.addEventListener('pointermove', move);
+    bar.addEventListener('pointerup', up);
+  });
+
+  // size box
+  const grow = el('div', 'grow');
+  grow.innerHTML = '<svg viewBox="0 0 18 18"><path d="M3.5 3.5h7v7h-7z" fill="#fff" stroke="#000"/><path d="M6.5 6.5h8v8h-8z" fill="#fff" stroke="#000"/></svg>';
+  grow.title = 'Drag to resize';
+  win.append(grow);
+  grow.addEventListener('pointerdown', e => {
+    if (innerWidth <= 700) return;
+    e.stopPropagation();
+    document.body.style.userSelect = 'none';
+    front(win);
+    delete win.dataset.zoomed;
+    const sx = e.clientX, sy = e.clientY, w0 = win.offsetWidth, h0 = win.offsetHeight;
+    grow.setPointerCapture(e.pointerId);
+    const move = ev => {
+      win.style.width = Math.max(260, Math.min(innerWidth - win.offsetLeft - 4, w0 + ev.clientX - sx)) + 'px';
+      win.style.height = Math.max(150, Math.min(innerHeight - 34 - win.offsetTop, h0 + ev.clientY - sy)) + 'px';
+    };
+    const up = () => { grow.removeEventListener('pointermove', move); grow.removeEventListener('pointerup', up); document.body.style.userSelect = ''; save(); };
+    grow.addEventListener('pointermove', move);
+    grow.addEventListener('pointerup', up);
+  });
+
+  const rec = {el: win, details: detailsBar, pane, key, kind, arg, view: saved[key]?.view};
+  wins.set(key, rec);
+  front(win);
+  return rec;
+}
+function closeWin(key) {
+  const r = wins.get(key);
+  if (!r) return;
+  r.el.remove(); wins.delete(key);
+  const f = frontWin(); if (f) front(f); else save();
+}
+function keyOf(win) { for (const [k, r] of wins) if (r.el === win) return k; }
+
+// ---------- icons ----------
+function select(win, item) {
+  for (const i of win.querySelectorAll('.icon.selected')) i.classList.remove('selected');
+  if (item) item.classList.add('selected');
+}
+function openItem(item) {
+  if (item.dataset.app) window.open(item.dataset.href, '_blank');
+  else if (item.dataset.dir) openFolder(item.dataset.path);
+  else openFile(item.dataset.path, item.dataset.href);
+}
+function wire(win, item) {
+  item.tabIndex = 0;
+  item.addEventListener('click', e => {
+    e.preventDefault();
+    if (touch) return openItem(item);
+    if (e.metaKey || e.shiftKey) item.classList.toggle('selected'); else select(win, item);
+  });
+  item.addEventListener('dblclick', e => { e.preventDefault(); openItem(item); });
+  item.addEventListener('keydown', e => { if (e.key === 'Enter') openItem(item); });
+}
+
+function entry(it, path) {
+  const dir = it.type === 'directory';
+  const full = path + it.name + (dir ? '/' : '');
+  return {name: it.name, dir, path: full, href: hrefOf(full),
+          mtime: it.mtime ? new Date(it.mtime) : null, size: it.size};
+}
+
+function iconFor(it) {
+  if (it.app) return APP;
+  if (it.dir) return FOLDER;
+  if (LBRN.has(ext(it.name))) return PAGE.replace('<svg', '<svg data-lbrn="' + it.href + '"');
+  if (IMAGE.has(ext(it.name))) return '<img class="thumb" loading="lazy" alt="" src="' + it.href + '">';
+  return PAGE;
+}
+
+function render(rec) {
+  const items = rec.items.slice();
+  if (rec.view === 'date') items.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
+  rec.pane.textContent = '';
+  rec.details.textContent = '';
+  rec.details.append(el('span', '', items.length + (items.length === 1 ? ' item' : ' items')), el('span', '', 'Hard Disk'));
+
+  if (!rec.view || rec.view === 'icons') {
+    const grid = el('div', 'icons');
+    for (const it of items) {
+      const a = el('a', 'icon');
+      a.href = it.href; a.dataset.href = it.href; a.dataset.path = it.path;
+      if (it.dir) a.dataset.dir = '1';
+      if (it.app) a.dataset.app = '1';
+      a.innerHTML = iconFor(it);
+      a.append(el('span', 'label', it.name));
+      wire(rec.el, a); grid.append(a);
+    }
+    rec.pane.append(grid);
+    for (const svg of grid.querySelectorAll('svg[data-lbrn]')) lbrnObserver.observe(svg);
+  } else {
+    const t = el('table', 'list');
+    const hr = el('tr'); for (const h of ['Name', 'Kind', 'Last Modified']) hr.append(el('th', '', h));
+    t.append(hr);
+    for (const it of items) {
+      const tr = el('tr', 'icon');
+      tr.dataset.href = it.href; tr.dataset.path = it.path;
+      if (it.dir) tr.dataset.dir = '1';
+      if (it.app) tr.dataset.app = '1';
+      const name = el('td'); name.innerHTML = it.app ? APP : it.dir ? FOLDER : PAGE; name.append(it.name);
+      tr.append(name, el('td', '', it.app ? 'application' : it.dir ? 'folder' : (it.pinned ? 'shortcut' : 'file')),
+                el('td', '', it.mtime ? it.mtime.toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) : ''));
+      wire(rec.el, tr); t.append(tr);
+    }
+    rec.pane.append(t);
+  }
+}
+
+async function load(rec) {
+  const top = rec.key === '';
+  let list = [];
+  try {
+    const r = await fetch('_ls/' + hrefOf(rec.key));
+    if (!r.ok) throw new Error(r.status);
+    list = (await r.json())
+      .filter(it => !it.name.startsWith('.') && !(top && HIDE_AT_TOP.has(it.name)))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(it => entry(it, rec.key));
+  } catch (e) {
+    rec.pane.textContent = 'Could not read this folder.';
+    return;
+  }
+  if (top) {
+    for (const a of document.getElementById('pinned').content.querySelectorAll('a')) {
+      const href = a.getAttribute('href');
+      if (a.dataset.port) {
+        list.push({name: a.textContent.trim(), dir: false, path: '', app: true, mtime: null, pinned: true,
+                   href: location.protocol + '//' + location.hostname + ':' + a.dataset.port + href});
+        continue;
+      }
+      list.push({name: a.textContent.trim(), dir: href.endsWith('/'), path: decodeURIComponent(href),
+                 href, mtime: null, pinned: true});
+    }
+  }
+  rec.items = list;
+  render(rec);
+}
+
+function openFolder(path) {
+  const rec = makeWindow(path, path === '' ? 'Hard Disk' : baseName(path), nextBox(620, 380), 'folder', path);
+  if (rec) load(rec);
+}
+
+function textWindow(key, title, tpl, box) {
+  const rec = makeWindow(key, title, box, 'text', key);
+  if (!rec) return;
+  rec.details.remove();
+  rec.pane.append(document.getElementById(tpl).content.cloneNode(true));
+}
+
+// ---------- opening files ----------
+function openFile(path, href) {
+  href = href || hrefOf(path);
+  const x = ext(path);
+  if (IMAGE.has(x)) openPaint(path);
+  else if (LBRN.has(x)) openLightBurn(path);
+  else if (x === 'pdf') openPdf(path);
+  else if (MARKDOWN.has(x)) openWrite(path, 'md');
+  else if (TEXT.has(x)) openWrite(path, 'txt');
+  else window.open(href, '_blank');   // html, pdf, zip and the rest: the browser handles them
+}
+
+// Paint-style picture window
+const PATTERNS = [
+  '#000', '#fff',
+  'repeating-conic-gradient(#000 0 25%, #fff 0 50%) 0 0/2px 2px',
+  'repeating-conic-gradient(#000 0 25%, #fff 0 50%) 0 0/4px 4px',
+  'repeating-linear-gradient(0deg, #000 0 1px, #fff 1px 3px)',
+  'repeating-linear-gradient(90deg, #000 0 1px, #fff 1px 3px)',
+  'repeating-linear-gradient(45deg, #000 0 1px, #fff 1px 4px)',
+  'repeating-linear-gradient(-45deg, #000 0 1px, #fff 1px 4px)',
+  'repeating-linear-gradient(0deg, #000 0 1px, #fff 1px 3px), #fff',
+  'radial-gradient(#000 30%, #fff 31%) 0 0/4px 4px',
+  'radial-gradient(#fff 30%, #000 31%) 0 0/4px 4px',
+  'repeating-linear-gradient(0deg, #000 0 2px, #fff 2px 4px)',
+  'repeating-linear-gradient(90deg, #000 0 2px, #fff 2px 4px)',
+  'repeating-conic-gradient(#000 0 25%, #fff 0 50%) 0 0/8px 8px',
+  'linear-gradient(#000 1px, transparent 1px) 0 0/6px 6px, linear-gradient(90deg, #000 1px, #fff 1px) 0 0/6px 6px',
+  'repeating-linear-gradient(45deg, #000 0 2px, #fff 2px 5px)',
+  'repeating-linear-gradient(-45deg, #000 0 2px, #fff 2px 5px)',
+  'radial-gradient(#000 20%, #fff 21%) 0 0/6px 6px',
+  'repeating-conic-gradient(#fff 0 25%, #000 0 50%) 0 0/2px 2px, #000',
+  'linear-gradient(#000 2px, transparent 2px) 0 0/8px 8px, linear-gradient(90deg, #000 2px, #fff 2px) 0 0/8px 8px',
+  'repeating-linear-gradient(0deg, #fff 0 1px, #000 1px 3px)',
+  'repeating-linear-gradient(90deg, #fff 0 1px, #000 1px 3px)',
+  'radial-gradient(circle at 0 0, #000 30%, #fff 31%) 0 0/5px 5px',
+  'repeating-linear-gradient(30deg, #000 0 1px, #fff 1px 5px)',
+  'repeating-linear-gradient(60deg, #000 0 1px, #fff 1px 5px)',
+  'repeating-conic-gradient(#000 0 12.5%, #fff 0 25%) 0 0/6px 6px',
+  'linear-gradient(45deg, #000 25%, #fff 25% 75%, #000 75%) 0 0/6px 6px',
+  'repeating-radial-gradient(#000 0 1px, #fff 1px 3px)',
+];
+const TOOLS = ['&#11034;', '&#10061;', '&#9995;&#xFE0E;', 'A', '&#9681;', '&#8756;', '&#9998;', '&#9645;',
+               '&#9585;', '&#9003;', '&#9633;', '&#9634;', '&#9675;', '&#11053;', '&#8765;', '&#9671;'];
+function paintBody(src, alt) {
+  const body = el('div', 'paint');
+  const row = el('div', 'row');
+  const tools = el('div', 'tools');
+  const grid = el('div', 'toolgrid');
+  TOOLS.forEach((t, i) => { const d = el('div', 'tool' + (i === 6 ? ' on' : '')); d.innerHTML = t; grid.append(d); });
+  grid.addEventListener('click', e => {
+    const t = e.target.closest('.tool'); if (!t) return;
+    for (const o of grid.children) o.classList.toggle('on', o === t);
+  });
+  const widths = el('div', 'widths');
+  for (const h of [1, 2, 3, 4, 6]) { const d = el('div'); d.style.height = h + 'px'; widths.append(d); }
+  tools.append(grid, widths);
+  const canvas = el('div', 'canvas');
+  const img = el('img');
+  img.alt = alt;
+  if (src) img.src = src;
+  img.title = 'Click to switch between fit and actual size';
+  img.onclick = () => img.classList.toggle('actual');
+  canvas.append(img);
+  row.append(tools, canvas);
+  const pats = el('div', 'patterns');
+  const cur = el('div', 'current'); cur.style.background = PATTERNS[2];
+  const sw = el('div', 'swatches');
+  for (const p of PATTERNS) { const d = el('div'); d.style.background = p; sw.append(d); }
+  sw.addEventListener('click', e => { if (e.target.parentNode === sw) cur.style.background = e.target.style.background; });
+  pats.append(cur, sw);
+  body.append(row, pats);
+  return {body, canvas, img};
+}
+function openPaint(path) {
+  const rec = makeWindow('file:' + path, baseName(path), nextBox(760, 540), 'paint', path, false);
+  if (!rec) return;
+  rec.el.append(paintBody(hrefOf(path), baseName(path)).body);
+}
+
+// LightBurn projects carry a preview picture near the top of the file.
+const lbrnThumbs = new Map();
+function lbrnThumb(href) {
+  if (!lbrnThumbs.has(href)) lbrnThumbs.set(href,
+    fetch(href, {headers: {Range: 'bytes=0-262143'}})
+      .then(r => r.text())
+      .then(t => { const m = t.match(/<Thumbnail Source="([^"]+)"/); return m ? 'data:image/png;base64,' + m[1] : null; })
+      .catch(() => null));
+  return lbrnThumbs.get(href);
+}
+const lbrnObserver = new IntersectionObserver(entries => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    const svg = e.target;
+    lbrnObserver.unobserve(svg);
+    lbrnThumb(svg.dataset.lbrn).then(src => {
+      if (!src || !svg.isConnected) return;
+      const img = el('img', 'thumb'); img.alt = ''; img.src = src;
+      svg.replaceWith(img);
+    });
+  }
+});
+
+async function openLightBurn(path) {
+  const rec = makeWindow('file:' + path, baseName(path), nextBox(760, 560), 'lbrn', path, false);
+  if (!rec) return;
+  const {body, canvas, img} = paintBody(null, baseName(path));
+  rec.el.append(body);
+  let doc;
+  try {
+    const r = await fetch(hrefOf(path));
+    if (!r.ok) throw new Error(r.status);
+    doc = new DOMParser().parseFromString(await r.text(), 'application/xml');
+  } catch (e) { canvas.textContent = 'Could not open this project.'; return; }
+  const thumb = doc.querySelector('Thumbnail')?.getAttribute('Source');
+  if (thumb) img.src = 'data:image/png;base64,' + thumb;
+  else img.replaceWith(el('p', '', 'This project has no preview picture.'));
+  const val = (n, tag) => n.querySelector(':scope > ' + tag)?.getAttribute('Value');
+  const layers = [...doc.documentElement.children].filter(n => n.tagName.startsWith('CutSetting'));
+  const box = el('div', 'layers');
+  box.append(el('p', '', layers.length + (layers.length === 1 ? ' layer' : ' layers')));
+  if (layers.length) {
+    const t = el('table');
+    const hr = el('tr');
+    for (const h of ['Layer', 'Mode', 'Speed', 'Power', 'Passes', 'Output']) hr.append(el('th', '', h));
+    t.append(hr);
+    for (const n of layers) {
+      const lo = val(n, 'minPower'), hi = val(n, 'maxPower');
+      const out = val(n, 'doOutput') === '0' ? 'off' : 'on';
+      const tr = el('tr', out === 'off' ? 'off' : '');
+      for (const c of [val(n, 'name') || '', n.getAttribute('type') || '', val(n, 'speed') || '',
+                       lo && hi && lo !== hi ? lo + '-' + hi + '%' : (hi || lo || '') + (hi || lo ? '%' : ''),
+                       val(n, 'numPasses') || '1', out]) tr.append(el('td', '', c));
+      t.append(tr);
+    }
+    box.append(t);
+  }
+  const notes = doc.querySelector('Notes')?.getAttribute('Notes');
+  if (notes) box.append(el('p', '', 'Notes: ' + notes));
+  canvas.append(box);
+}
+
+// PDF window, using the browser's own PDF viewer
+function openPdf(path) {
+  const rec = makeWindow('file:' + path, baseName(path), nextBox(820, 640), 'pdf', path, false);
+  if (!rec) return;
+  const wrap = el('div', 'pdfwrap');
+  const f = el('iframe');
+  f.src = hrefOf(path);
+  f.title = baseName(path);
+  wrap.append(f, el('div', 'cover'));
+  rec.el.append(wrap);
+}
+
+// Get Info window
+const KINDS = [[IMAGE, 'picture'], [MARKDOWN, 'markdown document'], [TEXT, 'text document'],
+               [LBRN, 'LightBurn project'], [new Set(['pdf']), 'PDF document'], [new Set(['html', 'htm']), 'web page']];
+function kindOf(path) {
+  if (path === '' || path.endsWith('/')) return 'folder';
+  const x = ext(path);
+  for (const [set, k] of KINDS) if (set.has(x)) return k;
+  return x ? x.toUpperCase() + ' file' : 'file';
+}
+function sizeText(n) {
+  if (n == null || isNaN(n)) return '';
+  const k = n / 1024;
+  const short = k < 1024 ? Math.max(1, Math.round(k)) + ' KB' : (k / 1024).toFixed(1) + ' MB';
+  return short + ' (' + Number(n).toLocaleString() + ' bytes)';
+}
+async function openInfo(path) {
+  const dir = path === '' || path.endsWith('/');
+  const name = path === '' ? 'Hard Disk' : baseName(path);
+  const rec = makeWindow('info:' + path, name + ' Info', nextBox(440, 330), 'info', path);
+  if (!rec) return;
+  rec.details.remove();
+  const head = el('div', 'info-head');
+  head.innerHTML = path === '' ? DISK : dir ? FOLDER : PAGE;
+  head.append(el('span', 'name', name));
+  const t = el('table', 'info');
+  const row = (k, v) => { const tr = el('tr'); tr.append(el('td', '', k), el('td', '', v)); t.append(tr); return tr; };
+  row('Kind:', kindOf(path));
+  const sizeRow = row(dir ? 'Contains:' : 'Size:', '…');
+  row('Where:', '/' + path.replace(/[^/]*\/?$/, ''));
+  const modRow = row('Modified:', '…');
+  const link = el('a', '', path === '' ? './' : hrefOf(path));
+  link.href = path === '' ? './' : hrefOf(path); link.target = '_blank';
+  const lr = row('Link:', ''); lr.lastChild.append(link);
+  rec.pane.append(head, t);
+  if (!dir && IMAGE.has(ext(path))) { const i = el('img'); i.src = hrefOf(path); i.alt = ''; head.firstChild.replaceWith(i); }
+  if (!dir && LBRN.has(ext(path))) lbrnThumb(hrefOf(path)).then(src => { if (src) { const i = el('img'); i.src = src; i.alt = ''; head.firstChild.replaceWith(i); } });
+  try {
+    if (path !== '') {
+      const parent = path.replace(/[^/]*\/?$/, '');
+      const list = await (await fetch('_ls/' + hrefOf(parent))).json();
+      const me = list.find(it => it.name === baseName(path));
+      modRow.lastChild.textContent = me?.mtime ? new Date(me.mtime).toLocaleString([], {dateStyle: 'long', timeStyle: 'short'}) : '';
+      if (!dir) sizeRow.lastChild.textContent = sizeText(me?.size);
+    } else modRow.lastChild.textContent = '';
+    if (dir) {
+      const inside = (await (await fetch('_ls/' + hrefOf(path))).json()).filter(it => !it.name.startsWith('.'));
+      sizeRow.lastChild.textContent = inside.length + (inside.length === 1 ? ' item' : ' items');
+    }
+  } catch (e) { sizeRow.lastChild.textContent = ''; modRow.lastChild.textContent = ''; }
+}
+
+// Calendar (click the clock)
+function openCalendar() {
+  if (wins.has('calendar')) return closeWin('calendar');
+  const rec = makeWindow('calendar', 'Calendar', {x: Math.max(10, innerWidth - 460), y: 10, w: 330, h: 340}, 'calendar', 'calendar', false);
+  if (!rec) return;
+  const box = el('div', 'cal');
+  rec.el.append(box);
+  const now = new Date();
+  let y = now.getFullYear(), m = now.getMonth();
+  function draw() {
+    box.textContent = '';
+    const head = el('div', 'head');
+    const prev = el('button', '', '\u25C0'), next = el('button', '', '\u25B6');
+    prev.setAttribute('aria-label', 'Previous month'); next.setAttribute('aria-label', 'Next month');
+    prev.onclick = () => { if (--m < 0) { m = 11; y--; } draw(); };
+    next.onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
+    head.append(prev, el('span', '', new Date(y, m, 1).toLocaleDateString([], {month: 'long', year: 'numeric'})), next);
+    const t = el('table');
+    const hr = el('tr');
+    for (let d = 0; d < 7; d++) hr.append(el('th', '', new Date(2023, 0, 1 + d).toLocaleDateString([], {weekday: 'narrow'})));
+    t.append(hr);
+    const first = new Date(y, m, 1).getDay();
+    const today = new Date();
+    for (let w = 0; w < 6; w++) {
+      const tr = el('tr');
+      for (let d = 0; d < 7; d++) {
+        const day = new Date(y, m, 1 - first + w * 7 + d);
+        const td = el('td', '', String(day.getDate()));
+        if (day.getMonth() !== m) td.className = 'other';
+        if (day.toDateString() === today.toDateString()) td.className = 'today';
+        tr.append(td);
+      }
+      t.append(tr);
+    }
+    const line = el('div', 'today-line', 'Today: ' + today.toLocaleDateString([], {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'}));
+    line.title = 'Back to this month';
+    line.onclick = () => { y = today.getFullYear(); m = today.getMonth(); draw(); };
+    box.append(head, t, line);
+  }
+  draw();
+}
+
+// Write-style document window
+const ALIGN = ['<svg viewBox="0 0 14 10"><path d="M0 1h14M0 5h9M0 9h12" stroke="#000"/></svg>',
+               '<svg viewBox="0 0 14 10"><path d="M0 1h14M3 5h8M1 9h12" stroke="#000"/></svg>',
+               '<svg viewBox="0 0 14 10"><path d="M0 1h14M5 5h9M2 9h12" stroke="#000"/></svg>',
+               '<svg viewBox="0 0 14 10"><path d="M0 1h14M0 5h14M0 9h14" stroke="#000"/></svg>'];
+const SPACING = ['<svg viewBox="0 0 14 10"><path d="M0 1h14M0 4h14M0 7h14" stroke="#000"/></svg>',
+                 '<svg viewBox="0 0 14 10"><path d="M0 1h14M0 5h14M0 9h14" stroke="#000"/></svg>',
+                 '<svg viewBox="0 0 14 10"><path d="M0 1h14M0 9h14" stroke="#000"/></svg>'];
+function ruler() {
+  const r = el('div', 'ruler');
+  const scale = el('div', 'scale');
+  for (let i = 0; i <= 10; i++) { const s = el('span', '', String(i)); s.style.left = (i * 96 + 3) + 'px'; scale.append(s); }
+  const marks = el('div', 'marks');
+  for (const x of [0, 48, 600]) { const m = el('i'); m.style.left = (x - 5) + 'px'; marks.append(m); }
+  const buttons = el('div', 'buttons');
+  for (const [set, on] of [[SPACING, 0], [ALIGN, 0]]) {
+    const g = el('div', 'group');
+    set.forEach((svg, i) => { const b = el('b', i === on ? 'on' : ''); b.innerHTML = svg; g.append(b); });
+    g.addEventListener('click', e => { const b = e.target.closest('b'); if (b) for (const o of g.children) o.classList.toggle('on', o === b); });
+    buttons.append(g);
+  }
+  r.append(scale, marks, buttons);
+  return r;
+}
+
+let markedReady = null;
+function loadMarked() {
+  if (!markedReady) markedReady = new Promise(res => {
+    const s = document.createElement('script');
+    s.src = '_app/system/marked.umd.js';
+    s.onload = () => res(window.marked || null);
+    s.onerror = () => res(null);
+    document.head.append(s);
+  });
+  return markedReady;
+}
+
+// Point relative links and images inside a document at the document's folder,
+// and open other notes and pictures in this desktop.
+function fixLinks(root, path) {
+  const dir = location.origin + '/' + hrefOf(path.replace(/[^/]*$/, ''));
+  for (const n of root.querySelectorAll('[src], [href]')) {
+    const attr = n.hasAttribute('src') ? 'src' : 'href';
+    const v = n.getAttribute(attr);
+    if (!v || v.startsWith('#')) continue;
+    n.setAttribute(attr, new URL(v, dir).href);
+  }
+  for (const a of root.querySelectorAll('a[href]')) {
+    a.target = '_blank';
+    a.addEventListener('click', e => {
+      const u = new URL(a.href);
+      if (u.origin !== location.origin) return;
+      const p = decodeURIComponent(u.pathname.slice(1));
+      const x = ext(p);
+      if (IMAGE.has(x) || MARKDOWN.has(x) || TEXT.has(x)) { e.preventDefault(); openFile(p); }
+    });
+  }
+}
+
+async function openWrite(path, mode) {
+  const rec = makeWindow('file:' + path, baseName(path), nextBox(780, 560), 'write', path, false);
+  if (!rec) return;
+  const body = el('div', 'write');
+  const page = el('div', 'page');
+  const sheet = el('div', 'sheet', 'Loading…');
+  page.append(sheet);
+  body.append(ruler(), page);
+  rec.el.append(body);
+  let text;
+  try {
+    const r = await fetch(hrefOf(path));
+    if (!r.ok) throw new Error(r.status);
+    text = await r.text();
+  } catch (e) { sheet.textContent = 'Could not open this file.'; return; }
+  sheet.textContent = '';
+  const marked = mode === 'md' ? await loadMarked() : null;
+  if (marked) {
+    sheet.innerHTML = marked.parse(text.replace(/^(\s*<!--[\s\S]*?-->)*\s*---\r?\n[\s\S]*?\r?\n---\r?\n/, ''));   // skip front-matter block
+    fixLinks(sheet, path);
+  } else {
+    if (mode === 'md') sheet.append(el('div', 'note', 'Showing plain text: the markdown reader (classic_view/system/marked.umd.js) is not installed yet.'));
+    if (ext(path) === 'json') { try { text = JSON.stringify(JSON.parse(text), null, 2); } catch (e) {} }   // tidy layout when it parses
+    sheet.append(el('pre', 'plain', text));
+  }
+}
+
+function openTrash() {
+  const rec = makeWindow('trash', 'Trash', nextBox(420, 260), 'trash', 'trash');
+  if (!rec) return;
+  rec.details.append(el('span', '', '0 items'), el('span', '', 'Hard Disk'));
+}
+
+// ---------- menus ----------
+const commands = {
+  about: () => textWindow('about', 'About This Desktop', 'about', {x: Math.max(20, innerWidth / 2 - 320), y: 20, w: Math.min(640, innerWidth - 40), h: Math.min(620, innerHeight - 80)}),
+  readme: () => textWindow('readme', 'Read Me', 'readme', {x: Math.min(740, innerWidth - 380), y: 20, w: 380, h: 300}),
+  open: () => { const w = frontWin(); if (w) for (const i of w.querySelectorAll('.icon.selected')) openItem(i); },
+  close: () => { const w = frontWin(); if (w) closeWin(keyOf(w)); },
+  raw: () => { const w = frontWin(); const r = w && wins.get(keyOf(w)); if (r && ['paint', 'write', 'lbrn', 'pdf'].includes(r.kind)) window.open(hrefOf(r.arg), '_blank'); },
+  info: () => {
+    const disk = document.querySelector('.disk.selected');
+    if (disk) return openInfo('');
+    const w = frontWin(); const r = w && wins.get(keyOf(w));
+    if (!r) return;
+    const sel = [...w.querySelectorAll('.icon.selected')];
+    if (sel.length) for (const i of sel) { if (!i.dataset.app) openInfo(i.dataset.path); }
+    else if (r.kind === 'folder') openInfo(r.arg);
+    else if (['paint', 'write', 'lbrn', 'pdf'].includes(r.kind)) openInfo(r.arg);
+  },
+  plain: () => { const w = frontWin(); const r = w && wins.get(keyOf(w)); if (r && r.kind === 'folder' && r.arg) window.open(hrefOf(r.arg), '_blank'); },
+  selectall: () => { const w = frontWin(); if (w) for (const i of w.querySelectorAll('.icon')) i.classList.add('selected'); },
+  icons: () => setView('icons'), list: () => setView('list'), date: () => setView('date'),
+  cleanup: () => { let n = 0; for (const r of wins.values()) { r.el.style.left = (40 + n * 30) + 'px'; r.el.style.top = (20 + n * 30) + 'px'; front(r.el); n++; } },
+  refresh: () => { for (const r of wins.values()) if (r.items) load(r); },
+  trash: () => {},   // nothing is ever thrown away here
+  reset: () => { localStorage.removeItem('classic-view-desk'); location.reload(); },
+};
+function setView(v) {
+  const w = frontWin(); const r = w && wins.get(keyOf(w));
+  if (r && r.items) { r.view = v; render(r); save(); }
+}
+document.querySelector('ul[role=menu-bar]').addEventListener('click', e => {
+  const b = e.target.closest('button[data-cmd]');
+  if (!b) return;
+  commands[b.dataset.cmd]();
+  document.activeElement.blur();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.activeElement.blur(); });
+
+// ---------- clock ----------
+function tick() {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+}
+tick(); setInterval(tick, 15000);
+document.getElementById('clock').addEventListener('click', openCalendar);
+
+// ---------- desktop icons ----------
+function deskIcon(cls, svg, label, open) {
+  const a = el('a', 'icon deskicon ' + cls);
+  a.href = '#'; a.innerHTML = svg; a.append(el('span', 'label', label));
+  a.addEventListener('click', e => { e.preventDefault(); if (touch) open(); else a.classList.add('selected'); });
+  a.addEventListener('dblclick', e => { e.preventDefault(); a.classList.remove('selected'); open(); });
+  desk.append(a);
+  return a;
+}
+const deskIcons = [deskIcon('disk', DISK, 'Hard Disk', () => openFolder('')),
+                   deskIcon('trash', TRASH, 'Trash', openTrash)];
+desk.addEventListener('pointerdown', e => {
+  if (e.target === desk) for (const i of deskIcons) i.classList.remove('selected');
+});
+
+// ---------- start: put windows back where they were ----------
+const reopen = {folder: openFolder, text: k => commands[k](), paint: openPaint,
+                write: p => openWrite(p, MARKDOWN.has(ext(p)) ? 'md' : 'txt'), trash: openTrash,
+                lbrn: openLightBurn, pdf: openPdf, info: openInfo, calendar: openCalendar};
+const previous = Object.entries(saved).filter(([, s]) => reopen[s.kind]).sort((a, b) => a[1].z - b[1].z);
+
+// The Read Me and About text and the pinned shortcuts live in templates/.
+// Load them into <template> elements before any window opens.
+async function loadTemplates() {
+  await Promise.all(['pinned', 'readme', 'about'].map(async name => {
+    const t = document.createElement('template');
+    t.id = name;
+    try {
+      const r = await fetch('_app/templates/' + name + '.html');
+      if (!r.ok) throw new Error(r.status);
+      t.innerHTML = await r.text();
+    } catch (e) {
+      if (name !== 'pinned') t.innerHTML = '<p>Could not load templates/' + name + '.html.</p>';
+    }
+    document.body.append(t);
+  }));
+}
+
+loadTemplates().then(() => {
+  restoring = true;
+  if (previous.length) for (const [, s] of previous) reopen[s.kind](s.arg);
+  else { commands.readme(); openFolder(''); }
+  restoring = false;
+  save();
+});
+</script>
+</body>
+</html>
