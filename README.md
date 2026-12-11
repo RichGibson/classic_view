@@ -5,6 +5,8 @@ windows you can drag, resize and zoom. Pictures open in MacPaint styled window, 
 Markdown in a MacWrite style, PDFs in their own window. LightBurn projects show their
 preview picture and layer settings. There is a clock with a calendar, too.
 
+![Classic View showing folder windows in icon and list views, a LightBurn project with its layer table, and a folder of picture thumbnails](docs/screenshot.png)
+
 ## Use it
 
 Clone Classic View into the folder you want to look at, and start it:
