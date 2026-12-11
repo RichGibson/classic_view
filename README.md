@@ -52,7 +52,9 @@ every network the computer is on. Only do that on a network you trust.
 - **Text sizes**: the five settings at the top of the `<style>` section of
   `index.html`. Everything else (look and behavior) is in `index.html` too.
 
-## Credits
+## License and credits
+
+Classic View is MIT licensed (`LICENSE`). It includes:
 
 - Font: Chicago Kare by Duane King, MIT license (`fonts/LICENSE`).
 - Styles: system.css by sakofchit, MIT license (`system/LICENSE`).
