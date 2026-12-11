@@ -11,7 +11,7 @@ Clone Classic View into the folder you want to look at, and start it:
 
 ```
 cd ~/MyStuff
-git clone <this repo> classic_view
+git clone https://github.com/RichGibson/classic_view.git
 python3 classic_view/serve.py
 ```
 
